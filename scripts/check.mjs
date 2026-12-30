@@ -66,6 +66,24 @@ assert.equal(run("lookup('오늘 날씨는 어때요?').items.length"), 0);
 run("db.plans[0].note='확인 완료 후 다시 시도'");
 assert.equal(run("lookupDocs().find(x=>x.key==='일정/0').completed"), false);
 assert.equal(run("lookupDocs().find(x=>x.key==='일정/1').completed"), true);
+for (const prompt of ['지난주에 마친 일', '저번 주에 끝낸 일', '지난주에 어떤 개발을 마쳤나요?']) {
+  app.question = prompt;
+  const answer = run('answerText(lookup(question), question)');
+  assert.match(answer, /지난주에 마친 일/);
+  const finished = answer.split('남은 일')[0];
+  assert.match(finished, /고객사별 주문 조회/);
+  assert.match(finished, /파일 접근 권한/);
+  assert.doesNotMatch(finished, /점검 결과 내보내기/);
+}
+assert.equal(run("lookup('지난주 날씨가 어땠나요?').items.length"), 0);
+run('fresh()');
+const discrepancy = run("answerText(lookup(chatQuestions[1]),chatQuestions[1])");
+assert.match(discrepancy, /12건[\s\S]+18건[\s\S]+PR #76[\s\S]+부서 필터/);
+assert.equal(run('rCurrent().links.length'), 0);
+run('rCurrent().denied.push(candidate.id)');
+assert.doesNotMatch(run("answerText(lookup(chatQuestions[1]),chatQuestions[1])"), /PR #76/);
+run('db.members[0].overrides.people0=0; rCurrent().denied=[]');
+assert.doesNotMatch(run("answerText(lookup(chatQuestions[1]),chatQuestions[1])"), /PR #76/);
 run("db.who=4");
 assert.equal(run("accessible('admin')"), false);
 assert.equal(run("can('feature1')"), false);

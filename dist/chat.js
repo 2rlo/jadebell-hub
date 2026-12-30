@@ -19,9 +19,9 @@ function lookupDocs(){
  if(can('logs0'))for(let x of db.logs)if(by(db.members,x.person)?.active)put('업무일지',x.id,personName(x.person)+' · '+x.title,x.body+' '+x.result,x.project,x.day,'openLog:'+x.id,{unverified:!x.done,person:x.person});
  if(can('versions0'))for(let x of db.releases)put('버전',x.id,x.tag+' · '+x.build,x.desc+' '+x.note,x.project,x.day,'versionJump:'+x.id);
  if(can('meetings0'))for(let x of db.meetings.filter(m=>!m.removed))put('회의',x.id,x.title,x.body,x.project,x.day,'openMeeting:'+x.id);
- if(can('saved0'))for(let x of approvedRecords())put('확정 기록',x.id,x.type+' · '+recLabel(x),x.body+' '+x.extra,x.project,by(db.meetings,x.meeting)?.day??11,'savedItem:'+x.id);
+ if(can('saved0'))for(let x of approvedRecords())put('확정 기록',x.id,x.title?x.type+' · '+x.title:x.type,[x.body,x.extra].filter(Boolean).join(' '),x.project,by(db.meetings,x.meeting)?.day??11,'savedItem:'+x.id);
  if(can('find0')||can('chat0'))for(let x of db.kb.filter(x=>x.status==='yes'))put('사내 지식',x.id,x.title,x.body,x.project,db.bizDay,'kbRead:'+x.id);
- if(can('schedule0'))for(let x of currentPlans())put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person,completed:x.status==='done'});
+ if(can('schedule0'))for(let x of currentPlans())put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person,completed:x.status==='done',finishedOn:x.actualEnd});
  if(can('qa0'))for(let r of qaLive())for(let c of qaCases(r)){
    let h=latestRun(c);put('테스트',c.id,c.name+' · '+label[h.status],'기대 결과  '+(h.expected??c.expected)+'\n실제 결과  '+h.actual,r.project,h.day,'qaCase:'+c.id,{outcome:h.status})
  }
@@ -39,11 +39,12 @@ function lookup(prompt,prior=null,opts={}){
  const pid=activePeople().find(m=>raw.includes(norm(m.name)))?.id;
  let project=opts.project||inferredProject(raw)||undefined;
  // A date or connective alone is not evidence that the question concerns work.
- const workTopic=/업무|개발|일지|작업|성과|요구|프로젝트|계획|마감|지연|기한|완료|마쳤|끝냈|끝난|배포|일정|진행|진도|진척|막힌|위험|근거|출처|담당|검수|결과|테스트|실패|불일치|건수|차이|깃허브|git|qa|뭘\s?했|뭐\s?했/.test(raw);
+ const completedWork=/마쳤|마친|완료|끝났|끝낸|끝냈|끝난|마무리한|마무리했/.test(raw);
+ const workTopic=completedWork||/업무|개발|일지|작업|성과|요구|프로젝트|계획|마감|지연|기한|배포|일정|진행|진도|진척|막힌|위험|근거|출처|담당|검수|결과|테스트|실패|불일치|건수|차이|깃허브|git|qa|뭘\s?했|뭐\s?했/.test(raw);
  const briefFollow=/^(?:(?:그럼|그러면|그래서|그건|그게|그거|이건|그)\s*)?(?:왜(?:요|죠|야|그래|그런가요)?|언제(?:야|요|까지|인가요)?|누가|누구|이유는|다음은|어떻게)[.?!\s]*$/.test(raw);
  const follow=!!prior?.refs?.length&&!project&&pid==null&&(briefFollow||workTopic&&/그|왜|근거|출처|다음|언제|그러면|담당자|테스트는|그래서|위험/.test(raw));
  if(follow)project=prior.project;
- const week=/지난\s?주|저번\s?주/.test(raw),fin=/마쳤|마친|완료|끝났|끝낸|했어/.test(raw),quality=/실패|테스트|검수|불일치|건수|왜|차이|달라/.test(raw),times=/언제|일정|기한|막힌|진도|진척|진행률|지연/.test(raw);
+ const week=/지난\s?주|저번\s?주/.test(raw),fin=completedWork||/했어/.test(raw),quality=/실패|테스트|검수|불일치|건수|왜|차이|달라/.test(raw),times=/언제|일정|기한|막힌|진도|진척|진행률|지연/.test(raw);
  const score=item=>{
   if(project&&item.project!==project||opts.type&&item.k!==opts.type||week&&!inPeriod(item.day,weeks[0])||pid!=null&&item.person!==pid)return 0;
   const text=norm([item.title,item.body,item.k,item.project,pname(item.project)].join(' ')),head=norm(item.title);
@@ -55,7 +56,7 @@ function lookup(prompt,prior=null,opts={}){
   if(/teams|팀즈/i.test(raw)&&item.k==='Teams')n+=15;
   if(item.k==='일정'&&qs.includes(norm(item.title.split(' · ')[0])))n+=25;
   if(week&&['일정','업무일지'].includes(item.k))n+=4;
-  if(fin&&item.k==='일정'&&item.completed)n+=12;
+  if(fin&&item.k==='일정'&&item.completed&&(!week||item.finishedOn!=null))n+=12;
   if((raw.includes('실패')||quality)&&item.k==='테스트')n+=item.outcome==='fail'?11:4;
   if(quality&&item.k==='Git 변경'&&/부서|빠|않|누락/.test(item.body))n+=7;
   if(times&&item.k==='일정')n+=12;
@@ -68,6 +69,19 @@ function lookup(prompt,prior=null,opts={}){
  const results=d.map(item=>({...item,score:score(item)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.day-a.day);
  const first=results.filter(x=>!extraLookup.includes(x.k)),expand=first.length<3||quality||follow||/테스트|구현|개발|변경|git|근거|teams/.test(raw);
  let items=opts.plain?results:(expand?results:first).slice(0,5);
+ // For a failed test, show the relevant code change alongside the counts.
+ // Select only from the current user's search results. Never change the review decision.
+ if(!opts.plain&&quality&&/왜|차이|원인|이유|건수/.test(raw)&&!/(teams|팀즈)/.test(raw)&&can('feature0')){
+  const failure=items.find(x=>x.k==='테스트'&&x.outcome==='fail');
+  const test=failure&&by(db.tests,failure.i);
+  const rule=test&&test.feature!=null&&by(db.features,test.feature)?.rules[test.rule];
+  if(rule){
+   const proof=unique([...rule.links,...rule.suggest]).filter(i=>!rule.denied.includes(i))
+     .map(i=>results.find(x=>x.k==='Git 변경'&&x.i===i&&x.project===failure.project))
+     .find(x=>x&&/누락|빠졌|전달되지 않|적용하지 않|제외/.test(x.body));
+   if(proof)items=[failure,proof,...items.filter(x=>x!==failure&&x!==proof)].slice(0,5);
+  }
+ }
  const high=items.length>1&&items[0].score>=9&&items.some(z=>!z.unverified)&&unique(items.map(x=>x.k)).length>1;
  return {items,refs:items.map(x=>x.key),expand,firstCount:first.length,confidence:high?'근거 충분':items.length?'추가 확인':'근거 없음',project:project||items[0]?.project,follow}
 }
@@ -81,11 +95,13 @@ function answerText(result,prompt){
  result.refs=citations;
  const out=x=>{
   if(!citations.includes(x.key))citations.push(x.key);
-  return '['+(citations.indexOf(x.key)+1)+'] '+x.title+'\n'+x.body.slice(0,310)+(x.unverified?' (미검토 일지)':'')
+  const title=x.k==='업무일지'?fmt(x.day)+' '+x.title:x.title;
+  return '['+(citations.indexOf(x.key)+1)+'] '+title+'\n'+x.body.slice(0,310)+(x.unverified?' (미검토 일지)':'')
  };
- if(/지난\s?주|저번\s?주/.test(prompt)&&items.some(x=>x.k==='일정'&&x.completed)){
+ const finished=items.filter(x=>x.k==='일정'&&x.completed&&x.finishedOn!=null&&inPeriod(x.finishedOn,weeks[0]));
+ if(/지난\s?주|저번\s?주/.test(prompt)&&finished.length){
   lines.push('지난주에 마친 일');
-  for(let x of items.filter(x=>x.k==='일정'&&x.completed))lines.push(out(x));
+  for(let x of finished)lines.push(out(x));
   let left=items.find(x=>x.k==='일정'&&!x.completed);if(left)lines.push('남은 일\n'+out(left))
  }else{
   lines.push(out(best));if(next)lines.push(out(next))
