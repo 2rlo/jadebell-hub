@@ -160,11 +160,17 @@ code{font:normal .88rem/1.6 Consolas,monospace;white-space:pre-wrap;overflow-wra
 .journey button>svg{margin-left:auto}
 .journey small{margin-top:3px;font-size:.81rem}
 .journey b{font-size:1rem}
-.story{counter-reset:story;margin:0;padding:0;list-style:none}
-.story li{position:relative;gap:4px;padding-left:43px;color:var(--muted);font-size:.95rem}
-.story li+li{margin-top:22px}
-.story li:before{counter-increment:story;content:counter(story);border-radius:50%;background:var(--wash);color:var(--jade);font-weight:700;display:grid;place-items:center;width:31px;height:31px;position:absolute;left:0;top:0}
-.story li b{color:var(--ink);font-size:1rem}
+dialog:has(.story){width:min(714px,calc(100% - 24px));max-height:calc(100dvh - 32px);scroll-padding-block:70px}
+dialog:has(.story) .modalHead{padding-block:12px}
+dialog:has(.story) .modalBody{padding-block:16px 0;gap:16px}
+.storyResult{color:var(--ink);font-size:1rem;line-height:1.6}
+.story{margin:0;padding:0;list-style:none}
+.story li{display:grid;grid-template-columns:4.4rem minmax(0,1fr);gap:3px 12px;align-items:baseline;color:var(--muted);font-size:.95rem}
+.story li+li{margin-top:16px}
+.story li>span{font-size:.88rem;font-weight:700;color:var(--brand);font-variant-numeric:tabular-nums}
+.story h3{color:var(--ink);font-size:1rem}
+.story li p{grid-column:2}
+.storyActions{position:sticky;bottom:0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:12px 0 14px;border-top:1px solid var(--line);background:var(--paper)}
 .summaryBit{font-size:.95rem;font-weight:450}
 .summaryBit .project{margin-right:7px}
 .boards th:first-child{width:18%}
@@ -380,7 +386,9 @@ figcaption{font-size:.84rem}
  .top .brand{font-size:.89rem}
  .top .switcher{padding-inline:6px}
  .top .headBtn{width:28px}
- .story li{padding-left:34px}
+ .story li{grid-template-columns:3.5rem minmax(0,1fr);gap:6px 8px}
+ .story li p{grid-column:1 / -1}
+ .story h3,.storyResult{font-size:.95rem}
  .form label{font-size:.85rem}
 }
 @media print{

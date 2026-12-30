@@ -102,7 +102,7 @@ function comparisonHint(rule){
  if(rule?.links.length)return '연결한 변경 기록을 재분석하고 테스트 결과와 비교해 보세요.';
  if(rule?.denied.includes(1))return '거절한 후보에서 변경 #76을 다시 연결해 보세요.';
  if(rule?.version!==1)return '수정한 조건과 관련된 변경 기록을 연결하고 재분석해 보세요.';
- return '목록은 12건인데 파일은 왜 18건일까요? 변경 #76을 연결하고 재분석해 보세요.';
+ return '목록 12건, 파일 18건. 변경 #76을 연결해 차이를 확인하세요.';
 }
 function guide(){
  if(uiEnglish())return modal('Interactive demo',stack('<p>I built this tool at work so our CEO could check progress by comparing team logs with code changes. This demo uses sample records and simulated service responses.</p>',note(salesOnly()?'Select a shared plan to compare planned dates with actual progress.':'Switch accounts to see what each role can review or edit.'),soft('switch','Switch demo account','user'),soft('reset','Reset demo','reset')));
@@ -210,16 +210,15 @@ actions.expandCalendar=()=>{
 };
 document.addEventListener('toggle',e=>{if(e.target.matches('.projectBoard'))s.showProjects=e.target.open},true);
 
-actions.background=()=>modal('이 도구를 만든 과정',stack(
- '<h3>지난주에 부탁한 일, 어디까지 됐어요?</h3>',
- `<ol class="story">${[
- ['개발을 마치고 나서야 알게 된 차이','말로 주고받은 요청을 서로 다르게 이해하곤 했습니다. 기능을 다 만든 뒤에야 차이가 드러났습니다. 요청한 내용과 실제 작업을 나란히 볼 방법이 필요했습니다.'],
- ['업무일지를 모아 주간 보고서 만들기','5월과 6월에는 팀원들이 쓰던 업무일지의 날짜와 형식을 정리했습니다. Teams에 올라온 일지를 모아 주간 보고서를 만드는 작업을 자동화했습니다. 제 컴퓨터에서 실행하던 작업은 서버로 옮겼습니다.'],
- ['대표님께 첫 버전 전달','7월 1일에 대표님이 직접 접속할 수 있도록 첫 버전을 배포했습니다. 6일에는 사용법을 정리해 전달했습니다. 이어서 개발자별로 업무일지와 GitHub에 남긴 코드 변경 기록을 나란히 배치했습니다.'],
- ['써 본 사람의 의견을 듣고 바꾼 화면','8월과 9월에는 테스트 항목을 추가하기 불편하다는 의견을 듣고 추가 버튼을 목록 왼쪽 아래로 옮겼습니다. 개발자 외에 다른 팀원도 읽을 수 있게 변경 기록에 쉬운 설명을 먼저 붙였습니다. 일정표에는 계획과 실제 작업 기간을 함께 표시했습니다.']
- ].map(([a,b])=>`<li><b>${a}</b><p>${b}</p></li>`).join('')}</ol>`,
- note('대표님은 팀원에게 일일이 묻지 않고도 지난주에 마친 일과 남은 일을 확인했습니다. 요청과 달라진 부분은 개발 기록에서 직접 짚어 볼 수 있었습니다.'),
- row(soft('help','체험 안내'),can('feature0')?mainBtn('sampleFeature','직접 비교하기','arrow'):'')));
+actions.background=()=>modal('이 도구를 만든 과정',
+ '<p class="storyResult">대표님은 팀원에게 일일이 묻지 않고도 지난주에 마친 일과 남은 일을 확인했습니다. 요청과 달라진 부분은 개발 기록에서 직접 짚어 볼 수 있었습니다.</p>'+
+ `<ol class="story" role="list">${[
+ ['계기','다 만들고 나서야 알게 된 차이','요청을 말로 주고받다 보니 서로 다르게 이해하곤 했습니다. 기능을 다 만들기 전에 요청한 내용과 실제 작업을 비교할 방법을 찾았습니다.'],
+ ['5~6월','주간 보고서 자동화','업무일지의 날짜와 형식을 정리했습니다. Teams에 올라온 일지를 모아 주간 보고서를 만드는 작업을 자동화하고 제 컴퓨터에서 서버로 옮겼습니다.'],
+ ['7월','대표님께 첫 버전 전달','7월 1일에 대표님이 직접 접속할 수 있도록 첫 버전을 배포하고 6일에 사용법을 전달했습니다. 이후 개발자별로 업무일지와 GitHub에 남긴 코드 변경 기록을 나란히 놓았습니다.'],
+ ['8~9월','써 본 사람들의 의견 반영','테스트 항목을 추가하기 불편하다는 의견을 듣고 추가 버튼을 목록 왼쪽 아래로 옮겼습니다. 개발 기록에는 쉬운 설명을 먼저 붙이고 일정표에는 계획과 실제 작업 기간을 함께 표시했습니다.']
+ ].map(([when,title,body])=>`<li><span>${when}</span><h3>${title}</h3><p>${body}</p></li>`).join('')}</ol>`+
+ `<div class="storyActions">${soft('help','체험 안내')}${can('feature0')?mainBtn('sampleFeature','직접 비교하기','arrow'):''}</div>`);
 const inPeriod=(d,w)=>d>=w.start&&d<=w.end;
 const latestRun=t=>t.runs.at(-1);
 const reportFor=i=>by(db.qaReports,i);
