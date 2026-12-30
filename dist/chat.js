@@ -21,13 +21,13 @@ function lookupDocs(){
  if(can('meetings0'))for(let x of db.meetings.filter(m=>!m.removed))put('회의',x.id,x.title,x.body,x.project,x.day,'openMeeting:'+x.id);
  if(can('saved0'))for(let x of approvedRecords())put('확정 기록',x.id,x.type+' · '+recLabel(x),x.body+' '+x.extra,x.project,by(db.meetings,x.meeting)?.day??11,'savedItem:'+x.id);
  if(can('find0')||can('chat0'))for(let x of db.kb.filter(x=>x.status==='yes'))put('사내 지식',x.id,x.title,x.body,x.project,db.bizDay,'kbRead:'+x.id);
- if(can('schedule0'))for(let x of currentPlans())put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person});
+ if(can('schedule0'))for(let x of currentPlans())put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person,completed:x.status==='done'});
  if(can('qa0'))for(let r of qaLive())for(let c of qaCases(r)){
-   let h=latestRun(c);put('테스트',c.id,c.name+' · '+label[h.status],'기대 결과는 '+c.expected+' 실제로는 '+h.actual,r.project,h.day,'qaCase:'+c.id,{outcome:h.status})
+   let h=latestRun(c);put('테스트',c.id,c.name+' · '+label[h.status],'기대 결과  '+(h.expected??c.expected)+'\n실제 결과  '+h.actual,r.project,h.day,'qaCase:'+c.id,{outcome:h.status})
  }
  if(can('find0')||can('chat0'))for(let x of db.teams.filter(x=>x.indexed))put('Teams',x.id,x.title,x.parts.join('\n답글 · '),x.project,x.day,'teamMsg:'+x.id);
  if(can('people0'))for(let c of db.changed.filter(gitPerson))put('Git 변경',c.id,'PR #'+c.pr+' · '+personName(gitPerson(c).id),c.plain+' '+c.detail,c.project,c.day,'showGit:'+c.id,{person:gitPerson(c).id});
- if(can('feature0'))for(let f of db.features)for(let [i,r] of f.rules.entries())put('기능 검증',f.id+'-'+i,f.name+' · '+label[fState(r)],r.text+' '+(!r.dirty&&r.snapshot?r.snapshot.detail:'확인할 근거가 부족합니다.'),f.project,db.bizDay,'ruleJump:'+f.id+':'+i,{person:f.person});
+ if(can('feature0'))for(let f of db.features)for(let [i,r] of f.rules.entries())put('기능 검증',f.id+'-'+i,f.name+' · '+label[fState(r)],r.text+' '+(r.dirty?'연결한 변경 기록을 다시 분석할 차례입니다.':r.snapshot?.detail||'아직 연결한 변경 기록이 없습니다.'),f.project,db.bizDay,'ruleJump:'+f.id+':'+i,{person:f.person});
  return out
 }
 function termsOf(raw){
@@ -55,7 +55,7 @@ function lookup(prompt,prior=null,opts={}){
   if(/teams|팀즈/i.test(raw)&&item.k==='Teams')n+=15;
   if(item.k==='일정'&&qs.includes(norm(item.title.split(' · ')[0])))n+=25;
   if(week&&['일정','업무일지'].includes(item.k))n+=4;
-  if(fin&&item.k==='일정'&&item.body.includes('완료'))n+=12;
+  if(fin&&item.k==='일정'&&item.completed)n+=12;
   if((raw.includes('실패')||quality)&&item.k==='테스트')n+=item.outcome==='fail'?11:4;
   if(quality&&item.k==='Git 변경'&&/부서|빠|않|누락/.test(item.body))n+=7;
   if(times&&item.k==='일정')n+=12;
@@ -83,10 +83,10 @@ function answerText(result,prompt){
   if(!citations.includes(x.key))citations.push(x.key);
   return '['+(citations.indexOf(x.key)+1)+'] '+x.title+'\n'+x.body.slice(0,310)+(x.unverified?' (미검토 일지)':'')
  };
- if(/지난\s?주|저번\s?주/.test(prompt)&&items.some(x=>x.k==='일정'&&x.body.includes('완료'))){
-  lines.push('지난주 완료로 기록한 일입니다.');
-  for(let x of items.filter(x=>x.k==='일정'&&x.body.includes('완료')))lines.push(out(x));
-  let left=items.find(x=>x.k==='일정'&&!x.body.includes('완료'));if(left)lines.push('아직 완료로 표시되지 않은 일\n'+out(left))
+ if(/지난\s?주|저번\s?주/.test(prompt)&&items.some(x=>x.k==='일정'&&x.completed)){
+  lines.push('지난주에 마친 일');
+  for(let x of items.filter(x=>x.k==='일정'&&x.completed))lines.push(out(x));
+  let left=items.find(x=>x.k==='일정'&&!x.completed);if(left)lines.push('남은 일\n'+out(left))
  }else{
   lines.push(out(best));if(next)lines.push(out(next))
  }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { Script } from 'node:vm';
+import { createContext, Script } from 'node:vm';
 
 const dist = new URL('../dist/', import.meta.url);
 const site = 'https://demo.jeongwonjo.dev/';
@@ -38,3 +38,35 @@ assert.equal(preview.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 assert.equal(preview.readUInt32BE(16), 1200);
 assert.equal(preview.readUInt32BE(20), 630);
 console.log('Checked ' + assets.length + ' public files, JavaScript syntax and share metadata.');
+
+// Exercise the demo's own state, markup and decisions without starting a browser.
+const inert = { addEventListener() {} };
+const app = createContext({
+  structuredClone, URLSearchParams, URL,
+  document: { ...inert, querySelector: () => inert },
+  window: inert,
+  sessionStorage: { setItem() {} },
+});
+for (const [i, source] of sources.entries()) {
+  new Script(source, { filename: scripts[i] }).runInContext(app, { timeout: 2000 });
+}
+const run = expression => new Script(expression).runInContext(app, { timeout: 2000 });
+run('fresh()');
+assert.match(run('pages.home()'), /개발 운영 현황/);
+run("view='feature'; q={id:'0',r:'1'}");
+assert.match(run('pages.feature()'), /disabled aria-describedby="why-disabled"/);
+assert.match(run('comparisonHint(rCurrent())'), /#76/);
+run('const candidate = db.changed.find(c => c.pr === 76); rCurrent().denied.push(candidate.id)');
+assert.match(run('comparisonHint(rCurrent())'), /거절한 후보/);
+run('rCurrent().denied=[]; rCurrent().links=[candidate.id]; rCurrent().dirty=true');
+assert.doesNotMatch(run('outcomeSection(fCurrent(), rCurrent())'), /disabled/);
+assert.equal(run('ruleDecision(fCurrent(), rCurrent()).status'), 'miss');
+assert.match(run("answerText(lookup('점검 파일 건수가 왜 다른가요?'), '점검 파일 건수가 왜 다른가요?')"), /18건/);
+assert.equal(run("lookup('오늘 날씨는 어때요?').items.length"), 0);
+run("db.plans[0].note='확인 완료 후 다시 시도'");
+assert.equal(run("lookupDocs().find(x=>x.key==='일정/0').completed"), false);
+assert.equal(run("lookupDocs().find(x=>x.key==='일정/1').completed"), true);
+run("db.who=4");
+assert.equal(run("accessible('admin')"), false);
+assert.equal(run("can('feature1')"), false);
+console.log('Checked first visit, review evidence, chat, plan status and sales access.');

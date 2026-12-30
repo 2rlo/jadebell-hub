@@ -70,7 +70,7 @@ function changeUser(i){
  if(m){if(m.pending){m.pending=false;m.revision++;record('첫 로그인 연결',m.handle,'인증')}record('로그인',roles[m.role],'인증')}
  const ret=s.returnQA;s={};view=m?landing():'login';q={};if(m&&ret&&can('qa0')){view='qa';q=ret}replaceRoute();persist();render(true);if(m&&ret&&!can('qa0'))flash('이 계정은 보고서를 열 수 없습니다.')
 }
-pages.login=()=>heading('가상 조직 로그인','외부 계정 연결이나 실제 로그인 없이 체험할 수 있습니다.')+section('체험 계정 선택',pad(switchList()));
+pages.login=()=>heading('가상 조직 로그인','체험할 역할을 고르면 해당 팀원의 화면이 열립니다.')+section('체험 계정 선택',pad(switchList()));
 pages.empty=()=>heading('연결된 메뉴가 없습니다.','관리자에게 열람 권한을 요청하세요.',soft('switch','계정 전환'));
 Object.assign(actions,{
  landing:()=>{if(user())go(landing(),salesOnly()?{lang:q.lang}:{}) ;else render(true)},
@@ -96,19 +96,27 @@ initializers.push(()=>{
  db.changed.push({id:uid(),person:1,author:'fiction/dohyun',day:11,pr:86,title:'verify shared column headings',plain:'다른 프로젝트의 주문 표도 열 이름을 점검했습니다.',detail:'주문 목록의 열 제목만 확인했습니다.',project:'Canopy',sha:'5db1a73',file:'order/table · headings',feature:null},{id:uid(),person:1,author:'fiction/dohyun',day:11,pr:85,title:'inspect common util',plain:'여러 화면에서 쓰는 도구를 점검했습니다.',detail:'어느 프로젝트에서 사용할지는 확인이 필요합니다.',project:null,sha:'e9b205a',file:'common · check',feature:null});
 });
 
+function comparisonHint(rule){
+ if(!can('feature1'))return '요청한 조건과 개발 기록을 비교해 보세요.';
+ if(rule?.snapshot&&!rule.dirty)return '판정 내용과 테스트 결과를 비교해 보세요.';
+ if(rule?.links.length)return '연결한 변경 기록을 재분석하고 테스트 결과와 비교해 보세요.';
+ if(rule?.denied.includes(1))return '거절한 후보에서 변경 #76을 다시 연결해 보세요.';
+ if(rule?.version!==1)return '수정한 조건과 관련된 변경 기록을 연결하고 재분석해 보세요.';
+ return '목록은 12건인데 파일은 왜 18건일까요? 변경 #76을 연결하고 재분석해 보세요.';
+}
 function guide(){
- if(uiEnglish())return modal('Interactive demo',stack('<p>I rebuilt a development management tool I made and used at work. All teams, changes, files and service responses in this demo are fictional.</p>',note('Sales can only read items marked for sales. Select a plan to compare its planned dates with actual progress.'),soft('switch','Switch demo account','user'),soft('reset','Reset demo','reset')));
+ if(uiEnglish())return modal('Interactive demo',stack('<p>I built this tool at work so our CEO could check progress by comparing team logs with code changes. This demo uses sample records and simulated service responses.</p>',note(salesOnly()?'Select a shared plan to compare planned dates with actual progress.':'Switch accounts to see what each role can review or edit.'),soft('switch','Switch demo account','user'),soft('reset','Reset demo','reset')));
  const first=permit('feature0','weekly0'),rule=by(db.features,0)?.rules[1];
  const steps=[
-  [can('weekly0'),'01','지난주 성과 읽기','주간 요약에서 완료한 일과 남은 일을 확인하세요.','go:weekly'],
-  [can('people0'),'02','담당자 변경 확인','이도현의 업무일지와 쉽게 풀어 쓴 Git 기록을 읽어 보세요.','samplePerson'],
-  [can('feature0'),'03','요청과 결과 비교',!can('feature1')?'요청 조건과 연결된 변경 기록을 비교하세요.':rule?.snapshot&&!rule?.dirty?'현재 판정과 실제 테스트 결과를 대조해 보세요.':'변경 #76을 연결하고 재분석해 목록 12건과 파일 18건을 비교하세요.','sampleFeature']
+  [can('weekly0'),'01','지난주 업무 요약','주간 보고서에서 마친 일과 남은 일을 확인하세요.','go:weekly'],
+  [can('people0'),'02','개발자별 작업 확인','이도현의 업무일지와 쉽게 풀어 쓴 개발 기록을 비교하세요.','samplePerson'],
+  [can('feature0'),'03','요청과 결과 비교',comparisonHint(rule),'sampleFeature']
  ].filter(x=>x[0]);
  const cards=`<div class="journey">${steps.map(([,n,t,d,a])=>`<button data-do="${a}"><i>${n}</i><span><b>${t}</b>${a==='sampleFeature'?'<span class="bestPath">추천</span>':''}${meta(d)}</span>${ico('arrow',18)}</button>`).join('')}</div>`;
- modal('체험 안내',`<div class="guideIntro"><h3>${first?'지난주에 요청한 기능, <br>어디까지 됐을까요?':'역할에 따라 보이는 업무가 달라집니다.'}</h3><p>회사에서 직접 만들어 쓰던 개발 관리 도구를 체험판으로 다시 만들었습니다.${first?'':' 대표 계정으로 바꾸면 모든 체험 항목을 볼 수 있습니다.'}</p></div>`+
+ modal('체험 안내',`<div class="guideIntro"><h3>${first?'지난주에 요청한 기능, <br>어디까지 됐을까요?':'역할에 따라 보이는 업무가 달라집니다.'}</h3><p>${first?'회사에서 만든 개발 관리 도구입니다. 업무일지와 개발 기록을 한곳에 모아 대표님이 팀의 진행 상황을 직접 확인할 수 있게 했습니다.':'대표 계정으로 바꾸면 팀 전체의 업무와 개발 기록을 확인할 수 있습니다.'}</p></div>`+
  (steps.length?cards:salesOnly()?tile('go:schedule','영업팀 일정 열람','영업팀에 표시된 계획을 선택해 진행 상황을 읽어 보세요.',ico('arrow')):'')+
  `<div class="guideContext">${link('background','제작 배경','docs')}${accessible('admin')?link('go:admin','관리자 설정','admin'):link('switch','계정 전환','user')}</div>`+
- `<p class="guideCaveat">인물과 업무 기록은 가상입니다. 외부 연동도 이 탭에서만 동작합니다.</p>`+
+ `<p class="guideCaveat">체험판의 팀원, 업무 기록, 외부 서비스 응답은 가상입니다. 변경 내용은 이 탭에만 남습니다.</p>`+
  `<div class="guideFoot">${link('reset','체험 초기화','reset')}${mainBtn('close',view==='home'?'현황 바로 보기':'이 화면 계속 보기','arrow')}</div>`);
  panel.classList.add('guideModal');panel.scrollTop=0
 }
@@ -183,7 +191,7 @@ function teamCalendar(){
  return `<section class="scanner" aria-labelledby="teamCalendar">${top}<div class="plotWrap" tabindex="0" role="region" aria-label="팀 일정표"><div id="teamRows" class="plotGrid" style="--todayAt:${db.bizDay>=start&&db.bizDay<=end?(db.bizDay-start+.5)/14*100:-500}%">${hdr}${body}</div></div>${body?'':empty('이 기간에 등록된 계획이 없습니다.')}${more}</section>`
 }
 function weekLead(){
- const tools=[can('people0')?shortcut('samplePerson','담당자 변경 확인','people'):'',can('feature0')?shortcut('sampleFeature','요청과 결과 비교','feature'):''].join('');
+ const tools=[can('people0')?shortcut('samplePerson','개발자별 작업 확인','people'):'',can('feature0')?shortcut('sampleFeature','요청과 결과 비교','feature'):''].join('');
  if(!can('weekly0'))return tools?`<section>${workHeading('업무 확인')}<div class="taskTools">${tools}</div></section>`:'';
  const w=db.snapshots[0];
  const notes=w.results.slice(0,2).map(x=>withActions(can('logs0')?'openLog:'+x.id:'go:weekly',miniMark(x.project)+'<span>'+esc(x.txt)+'</span>','storyRow')).join('');
@@ -203,14 +211,14 @@ actions.expandCalendar=()=>{
 document.addEventListener('toggle',e=>{if(e.target.matches('.projectBoard'))s.showProjects=e.target.open},true);
 
 actions.background=()=>modal('이 도구를 만든 과정',stack(
- '<h3>“지난주에 부탁한 일, 어디까지 됐어요?”</h3>',
+ '<h3>지난주에 부탁한 일, 어디까지 됐어요?</h3>',
  `<ol class="story">${[
- ['현장에서 발견한 문제','요청을 말로 주고받다 보니 개발이 끝나고서야 서로 다른 걸 떠올렸다는 걸 알 때가 있었습니다. 대표님이 팀원들에게 일일이 묻지 않고도 무엇을 마쳤고 무엇이 남았는지 확인할 방법을 찾았습니다.'],
- ['5–6월 · 업무일지부터 모으기','먼저 팀원들이 쓰던 일지의 날짜와 형식을 정리했습니다. Teams에 올라온 일지를 모아 주간 보고서를 만드는 작업을 자동화하고, 매번 제 컴퓨터에서 실행할 필요가 없도록 서버로 옮겼습니다.'],
- ['7월 · 대표님께 첫 버전 전달','7월 1일, 대표님이 직접 접속할 수 있는 첫 버전을 배포했습니다. 6일에는 사용 방법을 정리해 첫 버전을 전달했습니다. 이후 업무일지 옆에서 GitHub에 남은 변경도 읽을 수 있도록 개발자별 현황을 만들었습니다.'],
- ['8–9월 · 사용자 피드백 반영','테스트를 작성할 때 항목을 추가하기 불편하다는 의견을 받아 추가 버튼을 목록 왼쪽 아래로 옮겼습니다. 개발 용어가 어렵던 변경 내역은 쉬운 설명부터 보여 주고, 일정에는 계획과 실제 진행 기간을 함께 표시했습니다.']
+ ['개발을 마치고 나서야 알게 된 차이','말로 주고받은 요청을 서로 다르게 이해하곤 했습니다. 기능을 다 만든 뒤에야 차이가 드러났습니다. 요청한 내용과 실제 작업을 나란히 볼 방법이 필요했습니다.'],
+ ['업무일지를 모아 주간 보고서 만들기','5월과 6월에는 팀원들이 쓰던 업무일지의 날짜와 형식을 정리했습니다. Teams에 올라온 일지를 모아 주간 보고서를 만드는 작업을 자동화했습니다. 제 컴퓨터에서 실행하던 작업은 서버로 옮겼습니다.'],
+ ['대표님께 첫 버전 전달','7월 1일에 대표님이 직접 접속할 수 있도록 첫 버전을 배포했습니다. 6일에는 사용법을 정리해 전달했습니다. 이어서 개발자별로 업무일지와 GitHub에 남긴 코드 변경 기록을 나란히 배치했습니다.'],
+ ['써 본 사람의 의견을 듣고 바꾼 화면','8월과 9월에는 테스트 항목을 추가하기 불편하다는 의견을 듣고 추가 버튼을 목록 왼쪽 아래로 옮겼습니다. 개발자 외에 다른 팀원도 읽을 수 있게 변경 기록에 쉬운 설명을 먼저 붙였습니다. 일정표에는 계획과 실제 작업 기간을 함께 표시했습니다.']
  ].map(([a,b])=>`<li><b>${a}</b><p>${b}</p></li>`).join('')}</ol>`,
- note('직접 만들고 운영한 사내 도구의 흐름을 새 코드와 가상 데이터로 재구성했습니다. 외부 서비스 응답과 AI 분석은 모의 결과입니다.'),
+ note('대표님은 팀원에게 일일이 묻지 않고도 지난주에 마친 일과 남은 일을 확인했습니다. 요청과 달라진 부분은 개발 기록에서 직접 짚어 볼 수 있었습니다.'),
  row(soft('help','체험 안내'),can('feature0')?mainBtn('sampleFeature','직접 비교하기','arrow'):'')));
 const inPeriod=(d,w)=>d>=w.start&&d<=w.end;
 const latestRun=t=>t.runs.at(-1);
@@ -328,7 +336,7 @@ function changeDetails(c,forReview=false){
  const t=inEnglish;
  return stack(row(proj(c.project||t('분류 확인','Unassigned')),badge('ready','PR #'+c.pr),meta(personLabel(gitPerson(c)?.id??c.person)+' · '+fmt(c.day))),
  '<h3>'+esc(changeText(c,0))+'</h3><p>'+esc(changeText(c,1))+'</p>',
- fold(t('커밋·변경 파일','Commit and files'),stack(`<code>${esc(c.title)}</code>`,meta((registry(c.project)?.repo||'demo/common')+' · '+(c.branch||'main')+' · '+c.sha),meta(c.file),meta(t('원본 코드 차이는 표시하지 않습니다.','Source diffs are omitted.'))),forReview),
+ fold(t('변경 기록과 파일','Commit and files'),stack(`<code>${esc(c.title)}</code>`,meta((registry(c.project)?.repo||'demo/common')+' · '+(c.branch||'main')+' · '+c.sha),meta(c.file)),forReview),
  !forReview&&can('feature0')&&c.feature!=null?link('toFeature:'+c.feature,t('기능 검증 보기','Feature review'),'arrow'):'')
 }
 function selectedDay(){
@@ -353,12 +361,12 @@ function personView(m,d){
 }
 pages.people=()=>{
  const t=inEnglish,d=selectedDay(),week=q.span==='week',ms=developerRoster(),m=by(ms,q.id)||ms[0],un=[...db.unlinked,...db.changed].filter(c=>!gitPerson(c));
- return stack(heading(t('개발자별 현황','Developer updates'),t('GitHub에 연결된 팀원의 일지와 실제 변경을 비교합니다.','Compare work logs with GitHub changes for linked developers.'),langBar()),
+ return stack(heading(t('개발자별 현황','Developer updates'),t('팀원의 업무일지와 GitHub에 남긴 코드 변경 기록을 비교하세요.','Compare each developer’s work log with their code changes on GitHub.'),langBar()),
  bar(row(soft('devDay:'+(week?d-7:lastWeekday(d)),week?t('이전 주','Previous week'):t('이전 평일','Previous weekday')),dateBox('d',t('기준일','Day'),d,'data-watch="devDate"'),seg([['span:day',t('하루','Day')],['span:week',t('한 주','Week')]],'span:'+(q.span==='week'?'week':'day'))),can('admin4')?soft('simGit',t('가상 GitHub 수집','Simulate GitHub'),'git'):''),
  summaryResult(d),
  un.length?note(esc(t('연결되지 않은 작성자','Unlinked contributors')+' · '+unique(un.map(x=>x.author)).join(', '))+' '+t('활성 계정과 연결되기 전에는 집계에서 제외합니다.','Excluded until linked to an active member.')+(can('admin1')?link('adminTab:members',t('연결 관리','Manage accounts')):''),'caution'):'',
  split(section(t('연결된 팀원','Linked members'),ms.map(v=>tile('person:'+v.id,personLabel(v.id),v.git.join(' · '),uiEnglish()?ico('user'):av(v.id),m.id===v.id)).join('')||empty()),m?personView(m,d):empty()),
- fold(t('정기 생성 기준 · 가상 시계','Schedule · Demo clock'),stack(meta(t('평일 오후 1시, 직전 평일의 자료를 집계합니다. 가상 시각은 월요일 오후 3시입니다. 마지막 수정 기준을 적용한 예시입니다.','Runs at 1 PM KST on weekdays for the prior working day. Demo time is 3 PM on Monday.')),can('admin4')?link('runScheduled',t('오후 1시 작업 실행','Simulate 1 PM run')):''))
+ fold(t('정기 생성 기준 · 가상 시계','Schedule · Demo clock'),stack(meta(t('평일 오후 1시에 직전 평일의 자료를 집계합니다. 체험판의 현재 시각은 월요일 오후 3시입니다.','Runs at 1 PM KST on weekdays for the prior working day. Demo time is 3 PM on Monday.')),can('admin4')?link('runScheduled',t('오후 1시 작업 실행','Simulate 1 PM run')):''))
  )
 };
 function summaryChanges(d){

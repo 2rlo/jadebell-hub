@@ -8,8 +8,8 @@ const fFocus=f=>f.rules.map(fState).sort((a,b)=>['dirty','miss','partial','unkno
 function ruleDecision(f,r){
  const hits=r.links.filter(i=>r.pass.includes(i)),diff=r.links.filter(i=>r.miss.includes(i)),partial=r.links.filter(i=>r.some.includes(i));
  const status=diff.length?'miss':hits.length?'ok':partial.length?'partial':'unknown';
- const detail=status==='miss'?'기간은 반영했지만 선택한 부서가 빠졌습니다. 같은 기간의 다른 부서 자료가 포함될 수 있습니다.':
- status==='ok'?hits.map(i=>by(db.changed,i).detail).join(' '):status==='partial'?'일부 조건은 반영했지만 나머지는 확인되지 않았습니다.':'연결한 변경만으로 이 조건을 충족했는지 판단할 수 없습니다.';
+ const detail=status==='miss'?'파일을 만들 때 선택한 기간만 적용하고 부서 조건을 빠뜨렸습니다. 그래서 다른 부서의 자료도 파일에 담깁니다.':
+ status==='ok'?hits.map(i=>by(db.changed,i).detail).join(' '):status==='partial'?'파일에 시작일을 적용했습니다. 종료일과 부서는 다른 변경 기록에서 확인하세요.':'연결한 기록에는 이 조건을 적용했는지 확인할 내용이 없습니다.';
  return {id:uid(),status,detail,time:dateStamp(),stamp:r.version,text:r.text,source:f.source,refs:copy(r.refs),proof:copy(r.links.map(i=>by(db.changed,i))),who:db.who}
 }
 const allBranches=c=>c.pr===76?['main','release/checks']:[c.branch||'main'];
@@ -46,9 +46,12 @@ function changeCandidate(c,r){
  return `<article class="candidate"><div class="spread row">${row(proj(c.project||'미분류'),meta('PR #'+c.pr+' · '+fmt(c.day)))}${included?badge('ok','연결됨'):denied?badge('no','거절함'):badge('park',r.suggest.includes(c.id)?'추천':'검색 결과')}</div><b>${esc(c.plain)}</b><p>${esc(c.detail)}</p>${fold('변경 근거 · '+c.sha,stack(meta(c.title),meta((registry(c.project)?.repo||'demo/common')+' · '+allBranches(c).join(', ')),meta(c.file)))}${can('feature1')?row(included?soft('linkProof:'+c.id+':undo','연결 해제','',actionName('PR #'+c.pr,'연결 해제')):mainBtn('linkProof:'+c.id+':add',denied?'다시 연결':'근거 연결','link',actionName('PR #'+c.pr,denied?'다시 연결':'근거 연결')),!included&&!denied?link('linkProof:'+c.id+':deny','후보 거절','',actionName('PR #'+c.pr,'후보 거절')):''):''}</article>`
 }
 function outcomeSection(f,r){
- const active=!!r.links.length&&r.dirty,reason=!r.links.length?'근거를 한 건 이상 연결하면 재분석할 수 있습니다.':!r.dirty?'현재 연결과 기준을 이미 분석했습니다. 근거 또는 기준을 바꾸면 다시 분석할 수 있습니다.':'연결한 변경으로 이 조건을 다시 확인하세요.';
- const st=fState(r),x=r.snapshot;
- return `<div class="assessment ${st}">${bar(row(badge(st),meta('연결한 Git 변경 '+r.links.length+'건')),can('feature1')?btn('analyze','재분석','primary','spark',active?'':'disabled aria-describedby="why-disabled"'):'')}<p id="analysis-result" tabindex="-1">${esc(st==='dirty'?'근거 또는 기준이 달라져 이전 판정을 보류했습니다.':x?.detail||'아직 확인할 근거가 부족합니다. 구현하지 않았다는 뜻은 아닙니다.')}</p>${can('feature1')?' <small id="why-disabled">'+reason+'</small>':''}${can('feature1')&&!r.links.length?soft('focusEvidence','연결할 변경 보기','arrow'):''}${st==='miss'&&can('qa0')&&by(db.tests,0)&&!by(db.tests,0).removed?link('qaCase:0','실제 테스트 비교하기','arrow'):''}</div>`
+ const editable=can('feature1'),active=!!r.links.length&&r.dirty,st=fState(r);
+ const reason=!r.links.length?'근거를 한 건 이상 연결하면 재분석할 수 있습니다.':'근거나 요청 조건을 바꾸면 다시 분석할 수 있습니다.';
+ const pending=editable?'이 조건과 관련된 코드 변경을 고르세요.':'이 조건에 연결한 코드 변경이 없습니다.';
+ const changed=editable?'근거나 요청 조건이 바뀌었습니다. 재분석을 눌러 결과를 확인하세요.':'근거나 요청 조건이 바뀌어 재분석을 기다리고 있습니다.';
+ const message=st==='dirty'?changed:r.snapshot?.detail||pending;
+ return `<div class="assessment ${st}">${bar(row(badge(st),meta('연결한 Git 변경 '+r.links.length+'건')),editable?btn('analyze','재분석','primary','spark',active?'':'disabled aria-describedby="why-disabled"'):'')}<p id="analysis-result" tabindex="-1">${esc(message)}</p>${editable&&!active?' <small id="why-disabled">'+reason+'</small>':''}${editable&&!r.links.length?soft('focusEvidence','연결할 변경 보기','arrow'):''}${st==='miss'&&can('qa0')&&by(db.tests,0)&&!by(db.tests,0).removed?link('qaCase:0','실제 테스트 비교하기','arrow'):''}</div>`
 }
 function fDetail(f){
  const r=rCurrent(),index=ruleIndex(f),candidates=unique([...r.links,...r.suggest]).map(i=>by(db.changed,i)).filter(c=>c&&!r.denied.includes(c.id)),editable=can('feature1');
@@ -56,17 +59,17 @@ function fDetail(f){
  return stack(section(esc(f.name),pad(stack(row(proj(f.project),meta(personName(f.person)+' · '+f.source)),`<div class="ruleList">${f.rules.map((k,i)=>tile('rule:'+i,'R'+(i+1)+'   '+k.text,'',badge(fState(k)),r===k)).join('')}</div>`,
  `<div class="criteria">${meta('선택한 요구사항 · v'+r.version)}<h3>${esc(r.text)}</h3>${outcomeSection(f,r)}</div>`,
  f.draft?note('검토 전 기준이 있습니다. 확정하기 전까지 기존 기준을 유지합니다.'+link('specReview','검토 열기')):'')),editable?soft(f.draft?'specReview':'specDraft',f.draft?'기준 검토':'기준 준비','weekly'):''),
- section('Git 변경 근거',pad(stack(f.id===0&&index===1&&r.version===1&&!r.links.length&&!r.denied.includes(1)?note('<b>#76</b>을 읽고 ‘근거 연결’을 누르세요. 위의 ‘재분석’이 활성화됩니다.'):'',...candidates.map(c=>changeCandidate(c,r)),!candidates.length?empty('추천된 변경이 없습니다. 다른 변경을 찾아보세요.'):'',r.denied.length?fold('거절한 후보 '+r.denied.length+'건',r.denied.map(i=>changeCandidate(by(db.changed,i),r)).join('')):'')),
- soft('gitFind','변경 찾기','find'),'추천 항목은 연결을 확정한 뒤에만 판정에 사용합니다.'),
- section('명세 출처와 관련 기록',pad(stack(...r.refs.map(z=>refLine(z,editable)),...tests.map(x=>tile('qaCase:'+x.id,x.name,latestRun(x)?.actual||'아직 시험하지 않았습니다.',badge(latestRun(x)?.status||'hold'))),meta('계획이나 테스트를 연결하는 것만으로 구현 여부를 판정하지 않습니다.'))),editable?soft('findRef','자료 연결','link'):''),
+ section('Git 변경 근거',pad(stack(editable&&f.id===0&&index===1&&r.version===1&&!r.links.length&&!r.denied.includes(1)?note('변경 <b>#76</b>에서 근거 연결을 누른 뒤 재분석해 보세요.'):'',...candidates.map(c=>changeCandidate(c,r)),!candidates.length?empty('추천된 변경이 없습니다. 다른 변경을 찾아보세요.'):'',r.denied.length?fold('거절한 후보 '+r.denied.length+'건',r.denied.map(i=>changeCandidate(by(db.changed,i),r)).join('')):'')),
+ soft('gitFind','변경 찾기','find'),'연결한 변경 기록만 판정에 사용합니다.'),
+ section('명세 출처와 관련 기록',pad(stack(...r.refs.map(z=>refLine(z,editable)),...tests.map(x=>tile('qaCase:'+x.id,x.name,latestRun(x)?.actual||'아직 시험하지 않았습니다.',badge(latestRun(x)?.status||'hold'))),meta('일정과 테스트 기록은 요청한 조건과 결과를 비교할 때 참고하세요.'))),editable?soft('findRef','자료 연결','link'):''),
  fold('이전 판정과 근거 · '+r.history.length+'회',r.history.length?r.history.map(z=>fold(z.time+' · '+label[z.status]+' · 기준 v'+z.stamp,decisionPanel(z))).join(''):empty('분석 이력이 없습니다.')),
  fold('검토 이력',historyBox([...r.events,...db.reviewHistory.filter(x=>x.feature===f.id)])))
 }
 pages.feature=()=>{
  let f=fCurrent(),xs=db.features.filter(x=>!q.p||x.project===q.p);
- return stack(heading('기능 검증','요청한 동작을 하나씩 골라 Git 변경과 테스트 기록을 대조합니다.',soft('unclassified','미분류 변경','git')),
+ return stack(heading('기능 검증','요청한 조건을 하나씩 골라 코드 변경 기록과 테스트 결과를 비교하세요.',soft('unclassified','미분류 변경','git')),
  split(stack('<div class="chooseFeature">'+sel('mp','프로젝트',projectOpts(true),q.p,'featureP')+sel('mf','기능',xs.map(x=>[x.id,x.name]),f.id,'featureSelect')+'</div>',section('기능 목록',pad(sel('p','프로젝트',projectOpts(true),q.p,'featureP'))+(xs.map(x=>tile('toFeature:'+x.id,x.name,pname(x.project)+' · 요구사항 '+x.rules.length+'개',badge(fFocus(x)),x.id===f.id)).join('')||empty())),
- note('AI 판정은 가상의 변경 자료에 근거한 모의 결과입니다. 테스트 결과와 함께 검토하세요.')),xs.includes(f)?fDetail(f):empty('다른 프로젝트를 선택하세요.')))
+ note('가상 팀의 개발 기록으로 AI 판정 과정을 체험합니다.')),xs.includes(f)?fDetail(f):empty('다른 프로젝트를 선택하세요.')))
 };
 watches.featureSelect=el=>actions.toFeature(el.value);
 watches.featureP=el=>patch({p:el.value,id:null,r:null});

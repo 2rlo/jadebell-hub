@@ -306,7 +306,7 @@ function render(top=false){
  if(!user()?.active||user().pending)view='login';
  else if(!accessible(view)){view=landing();q={};replaceRoute()}
  const viewer=db.who+'|'+(uiEnglish()?'en':'ko');if(lastViewer&&lastViewer!==viewer)clearNotice();lastViewer=viewer;
- const prevScroll=$('.rail')?.scrollTop||0;const main=shell();$('#app').innerHTML=main;if($('.rail'))$('.rail').scrollTop=prevScroll;document.title=(uiEnglish()?navEn[view]:tabs[view]||'가상 계정')+' · Jadebell Hub';
+ const prevScroll=$('.rail')?.scrollTop||0;const main=shell();$('#app').innerHTML=main;if($('.rail'))$('.rail').scrollTop=prevScroll;document.title=(uiEnglish()?navEn[view]:tabs[view]||'가상 계정')+' | Jadebell Hub';
  labelRegions($('#app'));watchRegions();
  if(top){window.scrollTo(0,0);$('#main')?.focus({preventScroll:true});$('.rail .navitem[aria-current]')?.scrollIntoView({block:'nearest'})}
  else if(bookmark&&!panel.open)focusTarget(bookmark,false);
