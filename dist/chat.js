@@ -15,35 +15,77 @@ function syncTeams(){
 initializers.push(()=>{syncTeams();db.teams.pop()});
 function lookupDocs(){
  let out=[];
+ const plans=currentPlans();
+ // Only resolve a link through records visible to this account.
+ const taskFor=id=>{
+  const f=id!=null&&can('feature0')&&by(db.features,id);
+  return f&&(by(plans,f.plan)?.title||f.name)
+ };
  const put=(k,i,title,body,project,day,go,extra={})=>out.push({k,i,key:k+'/'+i,title,body,project,day,go,...extra});
- if(can('logs0'))for(let x of db.logs)if(by(db.members,x.person)?.active)put('업무일지',x.id,personName(x.person)+' · '+x.title,x.body+' '+x.result,x.project,x.day,'openLog:'+x.id,{unverified:!x.done,person:x.person});
+ if(can('logs0'))for(let x of db.logs)if(by(db.members,x.person)?.active)put('업무일지',x.id,personName(x.person)+' · '+x.title,x.body+' '+x.result,x.project,x.day,'openLog:'+x.id,{unverified:!x.done,person:x.person,task:x.title});
  if(can('versions0'))for(let x of db.releases)put('버전',x.id,x.tag+' · '+x.build,x.desc+' '+x.note,x.project,x.day,'versionJump:'+x.id);
  if(can('meetings0'))for(let x of db.meetings.filter(m=>!m.removed))put('회의',x.id,x.title,x.body,x.project,x.day,'openMeeting:'+x.id);
  if(can('saved0'))for(let x of approvedRecords())put('확정 기록',x.id,x.title?x.type+' · '+x.title:x.type,[x.body,x.extra].filter(Boolean).join(' '),x.project,by(db.meetings,x.meeting)?.day??11,'savedItem:'+x.id);
  if(can('find0')||can('chat0'))for(let x of db.kb.filter(x=>x.status==='yes'))put('사내 지식',x.id,x.title,x.body,x.project,db.bizDay,'kbRead:'+x.id);
- if(can('schedule0'))for(let x of currentPlans())put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person,completed:x.status==='done',finishedOn:x.actualEnd});
+ for(let x of plans)put('일정',x.id,x.code+' · '+x.title,personName(x.person)+' · '+label[x.status]+' · '+period(x)+' · '+x.progress+'% · '+x.note,x.project,x.actualEnd??x.start,'plan:'+x.id,{person:x.person,completed:x.status==='done',finishedOn:x.actualEnd,task:x.title,code:x.code});
  if(can('qa0'))for(let r of qaLive())for(let c of qaCases(r)){
-   let h=latestRun(c);put('테스트',c.id,c.name+' · '+label[h.status],'기대 결과  '+(h.expected??c.expected)+'\n실제 결과  '+h.actual,r.project,h.day,'qaCase:'+c.id,{outcome:h.status})
+   let h=latestRun(c);put('테스트',c.id,c.name+' · '+label[h.status],'기대 결과  '+(h.expected??c.expected)+'\n실제 결과  '+h.actual,r.project,h.day,'qaCase:'+c.id,{outcome:h.status,task:taskFor(c.feature)})
  }
  if(can('find0')||can('chat0'))for(let x of db.teams.filter(x=>x.indexed))put('Teams',x.id,x.title,x.parts.join('\n답글 · '),x.project,x.day,'teamMsg:'+x.id);
- if(can('people0'))for(let c of db.changed.filter(gitPerson))put('Git 변경',c.id,'PR #'+c.pr+' · '+personName(gitPerson(c).id),c.plain+' '+c.detail,c.project,c.day,'showGit:'+c.id,{person:gitPerson(c).id});
- if(can('feature0'))for(let f of db.features)for(let [i,r] of f.rules.entries())put('기능 검증',f.id+'-'+i,f.name+' · '+label[fState(r)],r.text+' '+(r.dirty?'연결한 변경 기록을 다시 분석할 차례입니다.':r.snapshot?.detail||'아직 연결한 변경 기록이 없습니다.'),f.project,db.bizDay,'ruleJump:'+f.id+':'+i,{person:f.person});
+ if(can('people0'))for(let c of db.changed.filter(gitPerson))put('Git 변경',c.id,'PR #'+c.pr+' · '+personName(gitPerson(c).id),c.plain+' '+c.detail,c.project,c.day,'showGit:'+c.id,{person:gitPerson(c).id,task:taskFor(c.feature)});
+ if(can('feature0'))for(let f of db.features)for(let [i,r] of f.rules.entries())put('기능 검증',f.id+'-'+i,f.name+' · '+label[fState(r)],r.text+' '+(r.dirty?'연결한 변경 기록을 다시 분석할 차례입니다.':r.snapshot?.detail||'아직 연결한 변경 기록이 없습니다.'),f.project,db.bizDay,'ruleJump:'+f.id+':'+i,{person:f.person,task:taskFor(f.id)});
  return out
 }
 function termsOf(raw){
  return unique(norm(raw).split(/[^가-힣a-z0-9-]+/g).map(k=>k.replace(/(에서는|에서|으로|하고|에게|이라면|까지|할까요|일까요|했나요|했어|인가요|이랑|에는|은|는|이|가|의|과|와|을|를|도|에)$/,'')).filter(k=>k&&k.length>1&&!['어떤','무엇','알려줘','알려주세요','어떻게','근거','그건','대해','있어','지난주','이번주','이번','저번주','지금','관련','보여줘','요약해줘','이유'].includes(k)))
 }
 const extraLookup=['테스트','Teams','기능 검증','Git 변경'];
+function followKind(raw){
+ // Match a short question, not a keyword inside a new subject or a command.
+ const q=raw.replace(/[\s.?!,~…]+/g,'').replace(/^(그럼|그러면|그래서|그런데|근데|그렇다면|혹시)/,'')
+   .replace(/^(?:[그이저](?:거|것|건|게|일|업무|기능|작업|계획|프로젝트|사람)|해당(?:업무|기능|작업|계획|프로젝트)|방금건)(?:은|는|을|를|의|에대해)?/,'');
+ if(!q||q.length>24)return '';
+ const doubt=/^(?:아닌데|아니야|아닌가|아닐텐데|(?:정말|진짜)(?:이야|인가|맞아|그래|야)?|확실(?:해|한가|한거야)|맞아|맞나|맞는거야|다야|다가아닌데)요?$/;
+ const recheck=/^(?:(?:더|또)(?:있|없)|(?:다시|한번더)(?:확인|찾|검색|봐|조사)|(?:새로)?추가(?:로|된)?(?:건|없|있|더|찾|자료|기록|근거))/;
+ if(doubt.test(q)||recheck.test(q))return 'retry';
+ if(/^(?:누가|누구|누군|담당자|담당은|담당이|맡은사람|담당하는사람)/.test(q))return 'owner';
+ if(/^(?:언제|며칠|마감|기한|완료일|완료예정|종료일|끝나는|일정|기간|계획기간|예정일)/.test(q))return 'dates';
+ if(/^(?:현재|지금)(?:은|는|어때|어떻게됐어)?$/.test(q)||/^(?:현재|지금|무슨)?(?:진행|진도|진척|상태|어디까지|어느정도|얼마나|끝났|끝난|완료됐|다됐|다했)/.test(q))return 'status';
+ if(/^(?:관련)?(?:근거|출처|증거|자료|기록)/.test(q))return 'sources';
+ if(/^(?:왜|이유|원인|어떻게|다음|테스트|검수|위험|결과|변경점|뭐가|어떤부분|좀더|더자세히|자세히|담당업무|맡은일|뭘했|뭐했)/.test(q))return 'search';
+ return ''
+}
+function sameTask(docs,anchor){
+ return anchor?.task?docs.filter(x=>x.project===anchor.project&&x.task===anchor.task):[]
+}
 function lookup(prompt,prior=null,opts={}){
  const raw=norm(prompt),qs=termsOf(raw),d=lookupDocs();
  const pid=activePeople().find(m=>raw.includes(norm(m.name)))?.id;
  let project=opts.project||inferredProject(raw)||undefined;
+ const named=!opts.plain&&d.find(x=>(x.task&&raw.includes(norm(x.task)))||(x.code&&raw.includes(norm(x.code))));
+ const kind=!opts.plain&&prior?.refs?.length&&!project&&pid==null&&!named&&followKind(raw);
+ // Rehydrate citations within this conversation's current access scope. Never
+ // use a stored answer, or a project alone, to restore a hidden subject.
+ const anchors=kind?presentSources(prior).refs.map(k=>d.find(x=>x.key===k)).filter(Boolean):[];
+ const follow=anchors.length>0;
+ const related=follow?sameTask(d,anchors[0]):[];
+ if(follow)project=anchors[0].project;
+ if(kind&&(!follow||kind!=='search')){
+  let items=anchors,added=0;
+  if(kind==='retry'){
+   const seen=new Set(prior?.seen||[]);
+   const fresh=related.filter(x=>seen.size&&!seen.has(x.key)&&!anchors.includes(x));
+   items=anchors.concat(fresh.slice(0,3));added=items.length-anchors.length
+  }else if(['owner','dates','status'].includes(kind)){
+   const plan=related.find(x=>x.k==='일정');
+   if(plan)items=[plan]
+  }
+  return {kind,items,added,seen:related.map(x=>x.key),refs:items.map(x=>x.key),project,follow,expand:true,firstCount:anchors.length,
+   confidence:!items.length?'근거 없음':items.length>1||items[0].k==='일정'?'근거 충분':'추가 확인'}
+ }
  // A date or connective alone is not evidence that the question concerns work.
  const completedWork=/마쳤|마친|완료|끝났|끝낸|끝냈|끝난|마무리한|마무리했/.test(raw);
  const workTopic=completedWork||/업무|개발|일지|작업|성과|요구|프로젝트|계획|마감|지연|기한|배포|일정|진행|진도|진척|막힌|위험|근거|출처|담당|검수|결과|테스트|실패|불일치|건수|차이|깃허브|git|qa|뭘\s?했|뭐\s?했/.test(raw);
- const briefFollow=/^(?:(?:그럼|그러면|그래서|그건|그게|그거|이건|그)\s*)?(?:왜(?:요|죠|야|그래|그런가요)?|언제(?:야|요|까지|인가요)?|누가|누구|이유는|다음은|어떻게)[.?!\s]*$/.test(raw);
- const follow=!!prior?.refs?.length&&!project&&pid==null&&(briefFollow||workTopic&&/그|왜|근거|출처|다음|언제|그러면|담당자|테스트는|그래서|위험/.test(raw));
- if(follow)project=prior.project;
  const week=/지난\s?주|저번\s?주/.test(raw),fin=completedWork||/했어/.test(raw),quality=/실패|테스트|검수|불일치|건수|왜|차이|달라/.test(raw),times=/언제|일정|기한|막힌|진도|진척|진행률|지연/.test(raw);
  const score=item=>{
   if(project&&item.project!==project||opts.type&&item.k!==opts.type||week&&!inPeriod(item.day,weeks[0])||pid!=null&&item.person!==pid)return 0;
@@ -51,7 +93,7 @@ function lookup(prompt,prior=null,opts={}){
   let hits=qs.filter(z=>text.includes(z)),n=hits.length*4+hits.filter(z=>head.includes(z)).length*3;
   if(opts.plain)return n+(text.includes(raw)?8:0)+(raw.trim()?0:2);
   if(!n&&!project&&pid==null&&!follow&&(!workTopic||!(week||times||fin||quality)))return 0;
-  if(project)n+=3;if(follow&&prior.refs?.includes(item.key))n+=5;
+  if(project)n+=3;if(follow&&anchors.includes(item))n+=5;
   if(pid!=null)n+=6;
   if(/teams|팀즈/i.test(raw)&&item.k==='Teams')n+=15;
   if(item.k==='일정'&&qs.includes(norm(item.title.split(' · ')[0])))n+=25;
@@ -66,7 +108,9 @@ function lookup(prompt,prior=null,opts={}){
   if(raw.includes('회의')&&item.k==='회의')n+=7;
   return n
  };
- const results=d.map(item=>({...item,score:score(item)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.day-a.day);
+ // An explicit task replaces the previous one even when both share a project.
+ const pool=follow?(related.length?related:anchors):named?sameTask(d,named):d;
+ const results=pool.map(item=>({...item,score:score(item)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.day-a.day);
  const first=results.filter(x=>!extraLookup.includes(x.k)),expand=first.length<3||quality||follow||/테스트|구현|개발|변경|git|근거|teams/.test(raw);
  let items=opts.plain?results:(expand?results:first).slice(0,5);
  // For a failed test, show the relevant code change alongside the counts.
@@ -83,7 +127,8 @@ function lookup(prompt,prior=null,opts={}){
   }
  }
  const high=items.length>1&&items[0].score>=9&&items.some(z=>!z.unverified)&&unique(items.map(x=>x.k)).length>1;
- return {items,refs:items.map(x=>x.key),expand,firstCount:first.length,confidence:high?'근거 충분':items.length?'추가 확인':'근거 없음',project:project||items[0]?.project,follow}
+ const seen=opts.plain?[]:sameTask(d,items[0]).map(x=>x.key);
+ return {items,refs:items.map(x=>x.key),seen,expand,firstCount:first.length,confidence:high?'근거 충분':items.length?'추가 확인':'근거 없음',project:project||items[0]?.project,follow}
 }
 function cited(x,i=0){
  return tile(x.go,(i?'['+i+'] ':'')+x.k+' · '+x.title,fmt(x.day)+' · '+pname(x.project)+(x.unverified?' · 미검토':''),ico('arrow'))
@@ -98,6 +143,28 @@ function answerText(result,prompt){
   const title=x.k==='업무일지'?fmt(x.day)+' '+x.title:x.title;
   return '['+(citations.indexOf(x.key)+1)+'] '+title+'\n'+x.body.slice(0,310)+(x.unverified?' (미검토 일지)':'')
  };
+ if(result.kind==='retry'){
+  const lead=result.added?'다시 찾아보니 관련 기록이 '+result.added+'건 더 있습니다.':'다시 찾아봤습니다. 새로 추가된 기록은 없습니다.';
+  return [lead,...items.map(out),'어느 부분이 알고 계신 내용과 다른가요?'].join('\n\n')
+ }
+ if(result.kind==='sources')return items.map(out).join('\n\n');
+ if(['owner','dates','status'].includes(result.kind)){
+  const plan=best.k==='일정'&&by(currentPlans(),best.i);
+  if(plan){
+   const progress='현재 상태는 ‘'+label[plan.status]+'’이고 진행률은 '+plan.progress+'%입니다.';
+   let body=progress;
+   if(result.kind==='owner')body=plan.person==null?'아직 담당자가 정해지지 않았습니다.':'담당자는 '+personName(plan.person)+'입니다.';
+   else{
+    if(result.kind==='dates')body='계획 기간은 '+fmt(plan.start)+'~'+fmt(plan.end)+'입니다. '+progress;
+    if(plan.actualEnd!=null)body+=' 실제 완료일은 '+fmt(plan.actualEnd)+'입니다.';
+    else if(latePlan(plan))body+=' 계획 종료일이 지났고 실제 완료일은 아직 기록되지 않았습니다.';
+    if(plan.note)body+='\n'+plan.note
+   }
+   return out({...best,body})
+  }
+  const field={owner:'담당자',dates:'완료일',status:'진행 상태'}[result.kind];
+  return ['열람할 수 있는 일정에서 '+field+' 정보를 찾지 못했습니다.',...items.map(out)].join('\n\n')
+ }
  const finished=items.filter(x=>x.k==='일정'&&x.completed&&x.finishedOn!=null&&inPeriod(x.finishedOn,weeks[0]));
  if(/지난\s?주|저번\s?주/.test(prompt)&&finished.length){
   lines.push('지난주에 마친 일');
@@ -248,7 +315,7 @@ function askQuestion(prompt){
  result.refs=result.items.map(x=>x.key);
  let answer=answerText(result,prompt);
  Object.assign(diag,{n:result.firstCount,extra:result.expand,status:result.items.length?'근거 정리 완료':'근거 부족'});
- c.turns.push({ask:prompt,answer,refs:result.refs,confidence:result.confidence,project:result.project,tools:['기본 검색',...result.expand?['QA·Teams·변경 추가 탐색']:[],'답변 정리'],time:dateStamp(),tokens,price});
+ c.turns.push({ask:prompt,answer,refs:result.refs,seen:result.seen,confidence:result.confidence,project:result.project,tools:['기본 검색',...result.expand?['QA·Teams·변경 추가 탐색']:[],'답변 정리'],time:dateStamp(),tokens,price});
  const turn=c.turns.at(-1);if(intent==='plan'&&turn.refs.length&&permit('chat2','schedule0'))suggestFromPrompt(prompt,result,turn);
  c.usage+=tokens;c.price+=price;stamp('가상 채팅 응답','T-'+diag.id+' · '+diag.status,'AI 채팅');
  delete s.dock.drafts[s.dock.id??'new'];s.dock.id=id;paintChat({focus:true,last:true});
